@@ -171,13 +171,12 @@ RUN python3 -m venv /opt/hexstrike-env && \
 
 RUN /opt/hexstrike-env/bin/pip install --no-cache-dir "bcrypt==4.0.1" "pwntools>=4.10.0,<5.0.0"
 
-# angr installs first so its protobuf version wins; mitmproxy is installed last and
-# its protobuf pin is relaxed to avoid blocking the install of either package.
 RUN /opt/hexstrike-env/bin/pip install --no-cache-dir "angr>=9.2.0,<10.0.0" \
     || echo "WARNING: angr not installed (mulpyplexer QEMU crash on arm64 host is expected; Railway amd64 build will succeed)"
 
-RUN /opt/hexstrike-env/bin/pip install --no-cache-dir "mitmproxy>=9.0.0,<11.0.0" \
-        --ignore-installed protobuf || echo "WARNING: mitmproxy not installed"
+# mitmproxy is imported unconditionally by hexstrike_server.py, so a failed install
+# must fail the build. Versions below 12 don't install on Kali's Python 3.14.
+RUN /opt/hexstrike-env/bin/pip install --no-cache-dir "mitmproxy>=12,<13"
 
 RUN /opt/hexstrike-env/bin/pip install --no-cache-dir \
         autorecon arjun \
@@ -219,6 +218,10 @@ RUN /opt/hexstrike-env/bin/pip install --no-cache-dir "pydantic>=2.0.0,<3.0.0"
 # Re-pin urllib3 v2 last — some packages (e.g. kube-hunter) downgrade to 1.x,
 # which removes urllib3.BaseHTTPResponse that selenium 4.x requires.
 RUN /opt/hexstrike-env/bin/pip install --no-cache-dir "urllib3>=2.0.0,<3.0.0"
+
+# Later installs share this venv and can break mitmproxy's dependencies.
+# Fail the build here instead of crashing at startup.
+RUN /opt/hexstrike-env/bin/python3 -c "import mitmproxy.http, mitmproxy.options, mitmproxy.tools.dump"
 
 # Ghidra — release filename includes a build date, so we need the GitHub API URL
 RUN GHIDRA_URL=$(curl -sf https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/latest \
